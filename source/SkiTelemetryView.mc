@@ -29,6 +29,8 @@ class SkiTelemetryView extends WatchUi.DataField {
 
     // Telemetry state
     private var mLeanDeg as Float = 0.0f;
+    private var mMaxLeanLeftDeg as Float = 0.0f;
+    private var mMaxLeanRightDeg as Float = 0.0f;
     private var mGLat as Float = 0.0f;
     private var mGFront as Float = 0.0f;
     private var mSpeedKmh as Float = 0.0f;
@@ -132,6 +134,8 @@ class SkiTelemetryView extends WatchUi.DataField {
 
     function onTimerReset() as Void {
         mLeanDeg = 0.0f;
+        mMaxLeanLeftDeg = 0.0f;
+        mMaxLeanRightDeg = 0.0f;
         mGLat = 0.0f;
         mGFront = 0.0f;
         mSpeedKmh = 0.0f;
@@ -250,6 +254,11 @@ class SkiTelemetryView extends WatchUi.DataField {
                     var leanRad = Math.atan(mGLat).toFloat();
                     var leanDeg = Math.toDegrees(leanRad).toFloat();
                     mLeanDeg = clampFloat(leanDeg, -MAX_LEAN_DEG, MAX_LEAN_DEG);
+                    if (mLeanDeg < 0.0f && -mLeanDeg > mMaxLeanLeftDeg) {
+                        mMaxLeanLeftDeg = -mLeanDeg;
+                    } else if (mLeanDeg > mMaxLeanRightDeg) {
+                        mMaxLeanRightDeg = mLeanDeg;
+                    }
 
                     // Update combined peak G and 36-sector polar G-envelope outline
                     var totalG = Math.sqrt(mGLat * mGLat + mGFront * mGFront).toFloat();
@@ -460,11 +469,13 @@ class SkiTelemetryView extends WatchUi.DataField {
         // Draw G-Meter (G-G friction circle)
         drawGMeter(dc, cx, gmY, gmR, isDark, fgColor, trackColor);
 
-        // 4. Side readouts flanking the G-Meter (LAT on left, FRT on right)
-        var leftX = (w * 0.145f).toNumber();
-        var rightX = (w * 0.855f).toNumber();
-        var sideLabelY = gmY - (dc.getFontHeight(sideValFont) / 2) - 2;
-        var sideValY = gmY + (microH / 2) + 2;
+        // 4. Side readouts flanking the G-Meter (LAT + max L lean | FRT + max R lean)
+        var leftX = (w * 0.16f).toNumber();
+        var rightX = (w * 0.84f).toNumber();
+        var sideValH = dc.getFontHeight(sideValFont);
+        var sideLabelY = gmY - sideValH - 1;
+        var sideValY = gmY - 1;
+        var sideMaxY = gmY + (sideValH / 2) + (microH / 2) + 4;
 
         dc.setColor(mutedColor, Graphics.COLOR_TRANSPARENT);
         dc.drawText(leftX, sideLabelY, microFont, mStrLatShort, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
@@ -475,6 +486,13 @@ class SkiTelemetryView extends WatchUi.DataField {
 
         dc.setColor(gfrontColor, Graphics.COLOR_TRANSPARENT);
         dc.drawText(rightX, sideValY, sideValFont, formatSignedGShort(mGFront), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+
+        // Max left / right lean angles directly underneath
+        dc.setColor(getLeanColor(mMaxLeanLeftDeg, isDark), Graphics.COLOR_TRANSPARENT);
+        dc.drawText(leftX, sideMaxY, microFont, mStrLeft + " " + Math.round(mMaxLeanLeftDeg).toNumber().toString() + "°", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+
+        dc.setColor(getLeanColor(mMaxLeanRightDeg, isDark), Graphics.COLOR_TRANSPARENT);
+        dc.drawText(rightX, sideMaxY, microFont, mStrRight + " " + Math.round(mMaxLeanRightDeg).toNumber().toString() + "°", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
         // 5. Bottom telemetry: turn counter + speed & peak G
         var turnsY = (h * 0.815f).toNumber();

@@ -4,7 +4,7 @@ A motorsport-inspired **Complex Data Field** in Monkey C that runs alongside the
 
 ## Features
 
-- **Lean Angle Gauge** — estimated carving lean angle in degrees ($\theta = \arctan(v \cdot \omega / g)$) displayed with a color-coded top arc gauge and directional arrow.
+- **Lean Angle Gauge** — estimated carving lean angle in degrees ($\theta = \arctan(v \cdot \omega / g)$) displayed with a color-coded top arc gauge, directional arrow, and session max left/right lean angles (`L`/`R` or `SX`/`DX`).
 - **Motorsport G-Meter (G-G Friction Circle)** — real-time 2D G-force target (`0.5G`, `1.0G`, `1.5G` rings), breadcrumb trail showing the last 10 curve points, peak-G marker, and color-coded live ball:
   - Horizontal axis: **Lateral G** (GPS centripetal acceleration $v \cdot \omega / g$).
   - Vertical axis: **Frontal / Longitudinal G** (low-pass filtered GPS acceleration $dv/dt / g$).
