@@ -387,22 +387,31 @@ class SkiTelemetryView extends WatchUi.DataField {
         var sideValFont = isLarge ? Graphics.FONT_SMALL : Graphics.FONT_TINY;
         var turnsFont = isLarge ? Graphics.FONT_MEDIUM : Graphics.FONT_SMALL;
 
-        // 2. Top-center lean angle hero + vector degree ring + direction arrows
-        var leanLabelY = (h * 0.125f).toNumber();
+        // 2. Centerpiece motorsport G-Meter geometry (computed first so hero sits cleanly above it)
+        var gmY = (h * 0.545f).toNumber();
+        var gmR = (minDim * 0.20f).toNumber();
+        var gmTop = gmY - gmR;
+
+        // 3. Top-center lean angle hero + vector degree ring + direction arrows
+        var microH = dc.getFontHeight(microFont);
+        var arcInnerTop = cy - arcRadius + (penW / 2);
+        var leanLabelY = arcInnerTop + (microH / 2) + 4;
         dc.setColor(mutedColor, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, leanLabelY, microFont, mStrLeanShort, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
-        var heroY = (h * 0.22f).toNumber();
+        // Center hero digits neatly between bottom of LEAN label and top of G-Meter
+        var labelBottom = leanLabelY + (microH / 2);
+        var heroY = ((labelBottom + gmTop) / 2).toNumber() + 1;
         var leanInt = Math.round(leanAbs).toNumber();
         var leanStr = leanInt.toString();
         var numWidth = dc.getTextWidthInPixels(leanStr, heroFont);
         dc.setColor(leanColor, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, heroY, heroFont, leanStr, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
-        // Vector degree ring (crisp on all fonts, no missing-glyph risk on number-only fonts)
+        // Vector degree ring anchored tightly at upper-right shoulder of the digits (never touches LEAN)
         var degR = isLarge ? 4 : 3;
-        var degX = cx + (numWidth / 2) + degR + 2;
-        var degY = heroY - (dc.getFontHeight(heroFont) / 3);
+        var degX = cx + (numWidth / 2) + degR + 3;
+        var degY = heroY - (isLarge ? 12 : 8);
         dc.setPenWidth(2);
         dc.drawCircle(degX, degY, degR);
         dc.setPenWidth(1);
@@ -412,7 +421,7 @@ class SkiTelemetryView extends WatchUi.DataField {
         if (arrowSize < 6) {
             arrowSize = 6;
         }
-        var arrowOffset = (numWidth / 2) + (degR * 2) + 12;
+        var arrowOffset = (numWidth / 2) + (degR * 2) + 13;
         if (mLeanDeg < -3.0f) {
             var lx = cx - (numWidth / 2) - 12;
             dc.fillPolygon([
@@ -429,16 +438,14 @@ class SkiTelemetryView extends WatchUi.DataField {
             ]);
         }
 
-        // 3. Centerpiece motorsport G-Meter (G-G friction circle)
-        var gmY = (h * 0.515f).toNumber();
-        var gmR = (minDim * 0.215f).toNumber();
+        // Draw G-Meter (G-G friction circle)
         drawGMeter(dc, cx, gmY, gmR, isDark, fgColor, trackColor, ballColor);
 
         // 4. Side readouts flanking the G-Meter (LAT on left, FRT on right)
         var leftX = (w * 0.145f).toNumber();
         var rightX = (w * 0.855f).toNumber();
         var sideLabelY = gmY - (dc.getFontHeight(sideValFont) / 2) - 2;
-        var sideValY = gmY + (dc.getFontHeight(microFont) / 2) + 2;
+        var sideValY = gmY + (microH / 2) + 2;
 
         dc.setColor(mutedColor, Graphics.COLOR_TRANSPARENT);
         dc.drawText(leftX, sideLabelY, microFont, mStrLatShort, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
@@ -451,7 +458,7 @@ class SkiTelemetryView extends WatchUi.DataField {
         dc.drawText(rightX, sideValY, sideValFont, formatSignedGShort(mGFront), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
         // 5. Bottom telemetry: turn counter + speed & peak G
-        var turnsY = (h * 0.805f).toNumber();
+        var turnsY = (h * 0.815f).toNumber();
         var turnsStr = mTurnCount.toString();
         var turnsLabelW = dc.getTextWidthInPixels(mStrTurnsShort, microFont);
         var turnsValW = dc.getTextWidthInPixels(turnsStr, turnsFont);
@@ -465,7 +472,7 @@ class SkiTelemetryView extends WatchUi.DataField {
         dc.setColor(turnsColor, Graphics.COLOR_TRANSPARENT);
         dc.drawText(startX + turnsLabelW + gap + (turnsValW / 2), turnsY, turnsFont, turnsStr, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
-        var bottomY = (h * 0.895f).toNumber();
+        var bottomY = (h * 0.898f).toNumber();
         var speedStr = Math.round(mSpeedKmh).toNumber().toString() + " km/h";
         var bottomStr = speedStr + " | MAX " + mPeakG.format("%.1f") + "G";
         dc.setColor(mutedColor, Graphics.COLOR_TRANSPARENT);
