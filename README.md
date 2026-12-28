@@ -16,6 +16,7 @@ A motorsport-inspired **Complex Data Field** in Monkey C that runs alongside the
 ## Supported Devices
 
 - Garmin fēnix 7 series (`fenix7`, `fenix7s`, `fenix7x`, `fenix7pro`, `fenix7pronowifi`, `fenix7spro`, `fenix7xpro`, `fenix7xpronowifi`)
+- Garmin Forerunner 955 / Solar (`fr955`)
 - Garmin Instinct 3 AMOLED (`instinct3amoled45mm`, `instinct3amoled50mm`)
 - Minimum Connect IQ API level: `5.0.0`
 
@@ -23,12 +24,17 @@ A motorsport-inspired **Complex Data Field** in Monkey C that runs alongside the
 
 Connect IQ blocks all `Toybox.Sensor` raw/polling APIs (`registerSensorDataListener`, `getInfo`, etc.) inside `datafield` apps (`Permission Required: Symbol not available to 'Data Field'`). To remain compatible with the native Ski activity, frontal G is derived from filtered GPS longitudinal acceleration (`dv/dt / g`).
 
+## Pre-built Downloads (`.prg`)
+
+Ready-to-sideload `.prg` binaries for `fenix7x`, `fr955`, `instinct3amoled45mm`, and `instinct3amoled50mm` are published under [**GitHub Releases**](https://github.com/dendorr/Karving/releases/latest). Copy the matching `.prg` to `GARMIN/Apps/` on your watch and add **Ski Telemetry** as a 1-field Data Screen in the native **Ski** activity.
+
 ## Build & Simulate (CLI)
 
 From PowerShell inside `SkiTelemetry/`:
 
 ```powershell
-.\build.bat fenix7pro
+.\build.bat fenix7x
+.\build.bat fr955
 .\build.bat instinct3amoled45mm
 .\build.bat instinct3amoled50mm
 ```
