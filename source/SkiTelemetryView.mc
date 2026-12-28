@@ -19,8 +19,8 @@ class SkiTelemetryView extends WatchUi.DataField {
     private const GFRONT_EMA_ALPHA = 0.45f;       // lightweight low-pass filter for longitudinal G
     private const MAX_LEAN_DEG = 85.0f;
     private const GAUGE_MAX_LEAN_DEG = 60.0f;
-    private const GMETER_MAX_G = 1.5f;            // full-scale radius of the G-G friction circle
-    private const TRAIL_SIZE = 10;                // breadcrumb history points for G-meter trail
+    private const TRAIL_SIZE = 24;                // continuous recent G-vector trail points
+    private const ENVELOPE_SECTORS = 36;          // 10-degree polar bins for max G outline (360 / 10)
 
     // Note: Toybox.Sensor (registerSensorDataListener / getInfo) is blocked by Connect IQ
     // inside 'datafield' apps ("Permission Required: not available to 'Data Field'").
@@ -44,6 +44,9 @@ class SkiTelemetryView extends WatchUi.DataField {
     private var mTrailFront as Array<Float>;
     private var mTrailCount as Number = 0;
     private var mTrailHead as Number = 0;
+
+    // 36-sector polar G-envelope storing max G magnitude per 10-deg direction (G-metro outline)
+    private var mEnvelopeMaxG as Array<Float>;
 
     // GPS curve differentiation state
     private var mPrevHeading as Float? = null;
@@ -73,12 +76,16 @@ class SkiTelemetryView extends WatchUi.DataField {
     function initialize() {
         DataField.initialize();
 
-        // Pre-allocate G-meter trail buffers
+        // Pre-allocate G-meter trail and polar envelope buffers
         mTrailLat = new [TRAIL_SIZE] as Array<Float>;
         mTrailFront = new [TRAIL_SIZE] as Array<Float>;
         for (var i = 0; i < TRAIL_SIZE; i++) {
             mTrailLat[i] = 0.0f;
             mTrailFront[i] = 0.0f;
+        }
+        mEnvelopeMaxG = new [ENVELOPE_SECTORS] as Array<Float>;
+        for (var s = 0; s < ENVELOPE_SECTORS; s++) {
+            mEnvelopeMaxG[s] = 0.0f;
         }
 
         // Load localized labels (English default, automatic watch-language switching)
@@ -134,6 +141,9 @@ class SkiTelemetryView extends WatchUi.DataField {
         mPeakGFront = 0.0f;
         mTrailCount = 0;
         mTrailHead = 0;
+        for (var s = 0; s < ENVELOPE_SECTORS; s++) {
+            mEnvelopeMaxG[s] = 0.0f;
+        }
         mPrevHeading = null;
         mPrevSpeedMps = null;
         mPrevTimeMs = null;
@@ -241,12 +251,23 @@ class SkiTelemetryView extends WatchUi.DataField {
                     var leanDeg = Math.toDegrees(leanRad).toFloat();
                     mLeanDeg = clampFloat(leanDeg, -MAX_LEAN_DEG, MAX_LEAN_DEG);
 
-                    // Update combined peak G marker
+                    // Update combined peak G and 36-sector polar G-envelope outline
                     var totalG = Math.sqrt(mGLat * mGLat + mGFront * mGFront).toFloat();
                     if (totalG > mPeakG) {
                         mPeakG = totalG;
                         mPeakGLat = mGLat;
                         mPeakGFront = mGFront;
+                    }
+                    if (totalG >= 0.04f) {
+                        var angRad = Math.atan2(mGFront, mGLat).toFloat();
+                        var angDeg = Math.toDegrees(angRad).toFloat();
+                        if (angDeg < 0.0f) {
+                            angDeg += 360.0f;
+                        }
+                        var sector = Math.floor(angDeg / 10.0f).toNumber() % ENVELOPE_SECTORS;
+                        if (totalG > mEnvelopeMaxG[sector]) {
+                            mEnvelopeMaxG[sector] = totalG;
+                        }
                     }
 
                     // Turn reversal detection (ignores straight-line and low-speed chairlifts)
@@ -489,10 +510,11 @@ class SkiTelemetryView extends WatchUi.DataField {
         trackColor as ColorType,
         ballColor as ColorType
     ) as Void {
+        var maxScaleG = getDisplayMaxG();
         var ring1 = (r / 3).toNumber();
         var ring2 = ((r * 2) / 3).toNumber();
 
-        // Subtle dark/light disk fill
+        // Disk background
         var diskBg = isDark ? Graphics.COLOR_BLACK : Graphics.COLOR_WHITE;
         dc.setColor(diskBg, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(cx, cy, r);
@@ -503,7 +525,7 @@ class SkiTelemetryView extends WatchUi.DataField {
         dc.drawLine(cx - r, cy, cx + r, cy);
         dc.drawLine(cx, cy - r, cx, cy + r);
 
-        // Concentric G rings: 0.5G, 1.0G, 1.5G
+        // Concentric target rings (1/3, 2/3, full auto-scale G)
         dc.drawCircle(cx, cy, ring1);
         dc.drawCircle(cx, cy, ring2);
         dc.setPenWidth(2);
@@ -511,66 +533,109 @@ class SkiTelemetryView extends WatchUi.DataField {
         dc.drawCircle(cx, cy, r);
         dc.setPenWidth(1);
 
-        // Subtle peak-G hollow marker
-        if (mPeakG >= 0.15f) {
-            var pk = mapGToCircle(mPeakGLat, mPeakGFront, r);
+        // 1. Polar G-Envelope Outline (yellow on dark, orange on light — G-metro style)
+        if (mPeakG >= 0.08f) {
+            var envColor = isDark ? Graphics.COLOR_YELLOW : Graphics.COLOR_ORANGE;
             dc.setPenWidth(2);
-            dc.setColor(Graphics.COLOR_ORANGE, Graphics.COLOR_TRANSPARENT);
-            dc.drawCircle(cx + pk[0], cy + pk[1], 4);
+            dc.setColor(envColor, Graphics.COLOR_TRANSPARENT);
+
+            var prevEx = 0;
+            var prevEy = 0;
+            var firstEx = 0;
+            var firstEy = 0;
+            var degToRad = Math.PI.toFloat() / 180.0f;
+
+            for (var s = 0; s < ENVELOPE_SECTORS; s++) {
+                var valG = mEnvelopeMaxG[s];
+                var norm = valG / maxScaleG;
+                if (norm > 0.96f) {
+                    norm = 0.96f;
+                }
+                var rad = (s * 10.0f + 5.0f) * degToRad;
+                var px = cx + Math.round(Math.cos(rad).toFloat() * norm * r.toFloat()).toNumber();
+                var py = cy - Math.round(Math.sin(rad).toFloat() * norm * r.toFloat()).toNumber();
+
+                if (s == 0) {
+                    firstEx = px;
+                    firstEy = py;
+                } else {
+                    dc.drawLine(prevEx, prevEy, px, py);
+                }
+                prevEx = px;
+                prevEy = py;
+            }
+            // Close the polar outline loop
+            dc.drawLine(prevEx, prevEy, firstEx, firstEy);
             dc.setPenWidth(1);
         }
 
-        // G-vector breadcrumb trail (oldest -> newest)
+        // 2. Continuous live G-vector trail (red trace inside envelope)
         if (mTrailCount > 1) {
             var prevPt = null as Array<Number>?;
             var startIdx = (mTrailHead - mTrailCount + TRAIL_SIZE) % TRAIL_SIZE;
+            var trailMainColor = isDark ? Graphics.COLOR_RED : Graphics.COLOR_DK_RED;
+            var trailOldColor = isDark ? Graphics.COLOR_DK_RED : Graphics.COLOR_ORANGE;
+
             for (var i = 0; i < mTrailCount; i++) {
                 var idx = (startIdx + i) % TRAIL_SIZE;
-                var pt = mapGToCircle(mTrailLat[idx], mTrailFront[idx], r);
+                var pt = mapGToCircle(mTrailLat[idx], mTrailFront[idx], r, maxScaleG);
                 var px = cx + pt[0];
                 var py = cy + pt[1];
 
-                var ageColor = (i >= (mTrailCount - 3))
-                    ? (isDark ? Graphics.COLOR_BLUE : Graphics.COLOR_DK_BLUE)
-                    : trackColor;
-
                 if (prevPt != null) {
-                    dc.setPenWidth((i >= (mTrailCount - 3)) ? 2 : 1);
-                    dc.setColor(ageColor, Graphics.COLOR_TRANSPARENT);
+                    var isRecent = (i >= (mTrailCount - 8));
+                    dc.setPenWidth(isRecent ? 2 : 1);
+                    dc.setColor(isRecent ? trailMainColor : trailOldColor, Graphics.COLOR_TRANSPARENT);
                     dc.drawLine(prevPt[0], prevPt[1], px, py);
-                }
-                if (i < (mTrailCount - 1)) {
-                    var dotR = (i >= (mTrailCount - 3)) ? 2 : 1;
-                    dc.fillCircle(px, py, dotR);
                 }
                 prevPt = [px, py];
             }
             dc.setPenWidth(1);
         }
 
-        // Live G-ball indicator (clamped inside the outer ring)
-        var live = mapGToCircle(mGLat, mGFront, r);
-        var bx = cx + live[0];
-        var by = cy + live[1];
-        var ballR = (r / 7).toNumber();
-        if (ballR < 5) {
-            ballR = 5;
-        } else if (ballR > 10) {
-            ballR = 10;
+        // 3. Peak G hollow dot marker
+        if (mPeakG >= 0.12f) {
+            var pk = mapGToCircle(mPeakGLat, mPeakGFront, r, maxScaleG);
+            dc.setPenWidth(2);
+            dc.setColor(isDark ? Graphics.COLOR_YELLOW : Graphics.COLOR_ORANGE, Graphics.COLOR_TRANSPARENT);
+            dc.drawCircle(cx + pk[0], cy + pk[1], 3);
+            dc.setPenWidth(1);
         }
 
-        dc.setColor(ballColor, Graphics.COLOR_TRANSPARENT);
+        // 4. Live G-ball indicator (clamped inside the outer ring)
+        var live = mapGToCircle(mGLat, mGFront, r, maxScaleG);
+        var bx = cx + live[0];
+        var by = cy + live[1];
+        var ballR = (r / 8).toNumber();
+        if (ballR < 4) {
+            ballR = 4;
+        } else if (ballR > 8) {
+            ballR = 8;
+        }
+
+        dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(bx, by, ballR);
-        dc.setPenWidth(2);
+        dc.setPenWidth(1);
         dc.setColor(fgColor, Graphics.COLOR_TRANSPARENT);
         dc.drawCircle(bx, by, ballR);
-        dc.setPenWidth(1);
+    }
+
+    // Dynamic G-meter scale so moderate runs still fill the polar diagram cleanly
+    private function getDisplayMaxG() as Float {
+        if (mPeakG <= 0.90f) {
+            return 1.0f;
+        } else if (mPeakG <= 1.35f) {
+            return 1.5f;
+        } else if (mPeakG <= 1.85f) {
+            return 2.0f;
+        }
+        return 2.5f;
     }
 
     // Maps (gLat, gFront) onto circular pixel offsets clamped within radius r
-    private function mapGToCircle(gLat as Float, gFront as Float, r as Number) as Array<Number> {
-        var nx = gLat / GMETER_MAX_G;
-        var ny = -gFront / GMETER_MAX_G;  // positive accel up, braking down
+    private function mapGToCircle(gLat as Float, gFront as Float, r as Number, maxG as Float) as Array<Number> {
+        var nx = gLat / maxG;
+        var ny = -gFront / maxG;  // positive accel up, braking down
         var mag = Math.sqrt(nx * nx + ny * ny).toFloat();
         if (mag > 0.94f) {
             var scale = 0.94f / mag;

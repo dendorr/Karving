@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Karving — HD G-Meter & Ski Telemetry Viewer</title>
+  <style>
+    :root {
+      --bg: #0b0d10;
+      --card: #151920;
+      --border: #252c38;
+      --text: #eef2f7;
+      --muted: #8b95a5;
+      --accent: #facc15;
+      --red: #ef4444;
+      --blue: #38bdf8;
+      --green: #22c55e;
+      --orange: #f97316;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+      max-width: 720px;
+      margin: 0 auto;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      gap: 10px;
+    }
+    h1 { font-size: 1.25rem; font-weight: 700; letter-spacing: 0.02em; }
+    h1 span { color: var(--accent); }
+    .sub { font-size: 0.78rem; color: var(--muted); }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    button, label.file-btn {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    button:hover, label.file-btn:hover { border-color: var(--blue); }
+    button.active { background: #1e293b; border-color: var(--accent); color: var(--accent); }
+    button.primary { background: #1d4ed8; border-color: #2563eb; }
+    input[type="file"] { display: none; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .kpi {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 8px;
+      text-align: center;
+    }
+    .kpi .lbl { font-size: 0.68rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi .val { font-size: 1.2rem; font-weight: 700; margin-top: 2px; }
+    .canvas-wrap { position: relative; width: 100%; display: flex; justify-content: center; }
+    canvas#gmeter { width: 100%; max-width: 460px; aspect-ratio: 1 / 1; display: block; }
+    canvas#timeline { width: 100%; height: 180px; display: block; }
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    input[type="range"] { flex: 1; accent-color: var(--accent); }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 14px;
+      margin-top: 10px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      margin-right: 5px;
+      vertical-align: middle;
+    }
+    @media (max-width: 480px) {
+      .kpis { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1><span>Karving</span> G-Meter</h1>
+      <div class="sub">High-resolution polar G-envelope &amp; ski telemetry viewer</div>
+    </div>
+    <button id="langBtn" title="Switch language">IT / EN</button>
+  </header>
+
+  <div class="controls">
+    <label class="file-btn">
+      <span id="openLabel">Load GPX File</span>
+      <input type="file" id="fileInput" accept=".gpx" />
+    </label>
+    <button class="primary" id="demoBtn">Run Demo</button>
+    <button class="active" id="outlineBtn">OUTLINE</button>
+    <button class="active" id="trailBtn">TRAIL</button>
+    <button id="playBtn">Play</button>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="lbl" id="lblTurns">Turns</div><div class="val" id="kpiTurns" style="color:var(--blue)">0</div></div>
+    <div class="kpi"><div class="lbl" id="lblLean">Max Lean</div><div class="val" id="kpiLean" style="color:var(--orange)">0°</div></div>
+    <div class="kpi"><div class="lbl" id="lblPeak">Peak G</div><div class="val" id="kpiPeak" style="color:var(--accent)">0.00G</div></div>
+    <div class="kpi"><div class="lbl" id="lblSpeed">Top Speed</div><div class="val" id="kpiSpeed" style="color:var(--green)">0 km/h</div></div>
+  </div>
+
+  <div class="card">
+    <div class="canvas-wrap">
+      <canvas id="gmeter"></canvas>
+    </div>
+    <div class="legend">
+      <span><i class="dot" style="background:var(--accent)"></i><span id="legOutline">Max G Envelope (360°)</span></span>
+      <span><i class="dot" style="background:var(--red)"></i><span id="legTrail">G-Force Trail</span></span>
+      <span><i class="dot" style="background:var(--blue)"></i><span id="legLive">Selected Point</span></span>
+    </div>
+    <div class="slider-row">
+      <span class="sub" id="timeLabel">0:00</span>
+      <input type="range" id="scrubber" min="0" max="0" value="0" />
+      <span class="sub" id="durLabel">0:00</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="sub" id="timelineTitle" style="margin-bottom:8px;">Lean Angle (°) &amp; Total G Timeline</div>
+    <canvas id="timeline"></canvas>
+  </div>
+
+  <script>
+    const GRAVITY = 9.80665;
+    const MIN_TURN_SPEED = 3.5;
+    const TURN_THRESH_RAD = 0.45;
+    const SECTORS = 72; // 5-degree ultra-smooth polar bins on phone HD display
+
+    const I18N = {
+      en: {
+        open: "Load GPX File", demo: "Run Demo", play: "Play", pause: "Pause",
+        turns: "Turns", lean: "Max Lean", peak: "Peak G", speed: "Top Speed",
+        outline: "Max G Envelope (360°)", trail: "G-Force Trail", live: "Live Point",
+        timeline: "Lean Angle (°) & Total G Timeline",
+        lat: "LAT", frt: "FRT", accel: "ACCEL", brake: "BRAKE"
+      },
+      it: {
+        open: "Carica GPX", demo: "Demo", play: "Play", pause: "Pausa",
+        turns: "Curve", lean: "Piega Max", peak: "Picco G", speed: "Vel Max",
+        outline: "Inviluppo G Max (360°)", trail: "Scia G", live: "Punto Attuale",
+        timeline: "Andamento Piega (°) e G Totali",
+        lat: "LAT", frt: "FRT", accel: "ACCEL", brake: "FRENA"
+      }
+    };
+
+    let lang = navigator.language && navigator.language.startsWith("it") ? "it" : "en";
+    let showOutline = true;
+    let showTrail = true;
+    let samples = [];
+    let currentIdx = 0;
+    let playing = false;
+    let playTimer = null;
+
+    const gCanvas = document.getElementById("gmeter");
+    const gCtx = gCanvas.getContext("2d");
+    const tCanvas = document.getElementById("timeline");
+    const tCtx = tCanvas.getContext("2d");
+
+    function applyLang() {
+      const t = I18N[lang];
+      document.getElementById("openLabel").textContent = t.open;
+      document.getElementById("demoBtn").textContent = t.demo;
+      document.getElementById("playBtn").textContent = playing ? t.pause : t.play;
+      document.getElementById("lblTurns").textContent = t.turns;
+      document.getElementById("lblLean").textContent = t.lean;
+      document.getElementById("lblPeak").textContent = t.peak;
+      document.getElementById("lblSpeed").textContent = t.speed;
+      document.getElementById("legOutline").textContent = t.outline;
+      document.getElementById("legTrail").textContent = t.trail;
+      document.getElementById("legLive").textContent = t.live;
+      document.getElementById("timelineTitle").textContent = t.timeline;
+      render();
+    }
+
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const p1 = lat1 * Math.PI / 180, p2 = lat2 * Math.PI / 180;
+      const dp = (lat2 - lat1) * Math.PI / 180;
+      const dl = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dp/2)**2 + Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)**2;
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function bearingRad(lat1, lon1, lat2, lon2) {
+      const p1 = lat1 * Math.PI / 180, p2 = lat2 * Math.PI / 180;
+      const dl = (lon2 - lon1) * Math.PI / 180;
+      const y = Math.sin(dl) * Math.cos(p2);
+      const x = Math.cos(p1)*Math.sin(p2) - Math.sin(p1)*Math.cos(p2)*Math.cos(dl);
+      return Math.atan2(y, x);
+    }
+
+    function normAngle(a) {
+      while (a > Math.PI) a -= 2 * Math.PI;
+      while (a < -Math.PI) a += 2 * Math.PI;
+      return a;
+    }
+
+    function processPoints(pts) {
+      const out = [];
+      let filtOmega = 0, gFront = 0, prevHeading = null, prevSpeed = null;
+      let confirmedDir = 0, pendingDir = 0, pendingRad = 0, turns = 0;
+
+      for (let i = 1; i < pts.length; i++) {
+        const dt = (pts[i].t - pts[i - 1].t) / 1000;
+        if (dt < 0.2 || dt > 5) continue;
+
+        const dist = haversineMeters(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon);
+        const speed = dist / dt;
+        const heading = bearingRad(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon);
+
+        let gLat = 0, leanDeg = 0;
+        if (prevHeading !== null && speed >= MIN_TURN_SPEED) {
+          const dH = normAngle(heading - prevHeading);
+          const omega = Math.max(-2.5, Math.min(2.5, dH / dt));
+          filtOmega = 0.45 * omega + 0.55 * filtOmega;
+          gLat = Math.max(-3.0, Math.min(3.0, (speed * filtOmega) / GRAVITY));
+          if (prevSpeed !== null) {
+            const rawGF = Math.max(-3.0, Math.min(3.0, (speed - prevSpeed) / dt / GRAVITY));
+            gFront = 0.45 * rawGF + 0.55 * gFront;
+          }
+          leanDeg = Math.atan(gLat) * 180 / Math.PI;
+
+          if (Math.abs(dH) >= 0.03 && Math.abs(filtOmega) >= 0.12) {
+            const dir = dH > 0 ? 1 : -1;
+            if (dir === pendingDir) pendingRad += Math.abs(dH);
+            else { pendingDir = dir; pendingRad = Math.abs(dH); }
+            if (pendingRad >= TURN_THRESH_RAD && confirmedDir !== pendingDir) {
+              confirmedDir = pendingDir;
+              turns++;
+            }
+          }
+        } else {
+          filtOmega *= 0.5;
+          gFront *= 0.5;
+          pendingRad = 0;
+          pendingDir = 0;
+        }
+
+        const totalG = Math.hypot(gLat, gFront);
+        out.push({
+          t: (pts[i].t - pts[0].t) / 1000,
+          speedKmh: speed * 3.6,
+          gLat, gFront, totalG, leanDeg, turns
+        });
+        prevHeading = heading;
+        prevSpeed = speed;
+      }
+      return out;
+    }
+
+    function generateDemoPoints() {
+      const pts = [];
+      let lat = 46.54, lon = 12.14, t0 = Date.now();
+      const mLat = 111132, mLon = 111320 * Math.cos(lat * Math.PI / 180);
+      for (let t = 0; t <= 90; t++) {
+        let v, h;
+        if (t < 10) { v = 4 + t; h = Math.PI; }
+        else if (t <= 78) {
+          v = 14.5 + 3.2 * Math.sin(2 * Math.PI * (t - 10) / 8);
+          h = Math.PI + 0.85 * Math.sin(2 * Math.PI * (t - 10) / 8);
+        } else { v = Math.max(0.5, 14.5 - 1.2 * (t - 78)); h = Math.PI; }
+        if (t > 0) {
+          lat += (v * Math.cos(h)) / mLat;
+          lon += (v * Math.sin(h)) / mLon;
+        }
+        pts.push({ lat, lon, t: t0 + t * 1000 });
+      }
+      return pts;
+    }
+
+    function parseGPX(xmlText) {
+      const doc = new DOMParser().parseFromString(xmlText, "text/xml");
+      const nodes = Array.from(doc.querySelectorAll("trkpt"));
+      return nodes.map(n => {
+        const timeEl = n.querySelector("time");
+        return {
+          lat: parseFloat(n.getAttribute("lat")),
+          lon: parseFloat(n.getAttribute("lon")),
+          t: timeEl ? Date.parse(timeEl.textContent) : 0
+        };
+      }).filter(p => !isNaN(p.lat) && !isNaN(p.lon) && p.t > 0);
+    }
+
+    function loadDataset(pts) {
+      samples = processPoints(pts);
+      currentIdx = Math.max(0, samples.length - 1);
+      const scrub = document.getElementById("scrubber");
+      scrub.max = Math.max(0, samples.length - 1);
+      scrub.value = currentIdx;
+      updateKPIs();
+      render();
+    }
+
+    function updateKPIs() {
+      if (!samples.length) return;
+      let maxLean = 0, peakG = 0, topSpeed = 0;
+      for (const s of samples) {
+        if (Math.abs(s.leanDeg) > maxLean) maxLean = Math.abs(s.leanDeg);
+        if (s.totalG > peakG) peakG = s.totalG;
+        if (s.speedKmh > topSpeed) topSpeed = s.speedKmh;
+      }
+      document.getElementById("kpiTurns").textContent = samples[samples.length - 1].turns;
+      document.getElementById("kpiLean").textContent = `${Math.round(maxLean)}°`;
+      document.getElementById("kpiPeak").textContent = `${peakG.toFixed(2)}G`;
+      document.getElementById("kpiSpeed").textContent = `${Math.round(topSpeed)} km/h`;
+      const dur = samples[samples.length - 1].t;
+      document.getElementById("durLabel").textContent = fmtTime(dur);
+    }
+
+    function fmtTime(sec) {
+      const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+      return `${m}:${String(s).padStart(2, "0")}`;
+    }
+
+    function fitCanvas(canvas, ctx) {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { w: rect.width, h: rect.height };
+    }
+
+    function render() {
+      renderGMeter();
+      renderTimeline();
+      if (samples[currentIdx]) {
+        document.getElementById("timeLabel").textContent = fmtTime(samples[currentIdx].t);
+      }
+    }
+
+    function renderGMeter() {
+      const { w, h } = fitCanvas(gCanvas, gCtx);
+      const cx = w / 2, cy = h / 2;
+      const r = Math.min(w, h) * 0.41;
+      const t = I18N[lang];
+
+      gCtx.clearRect(0, 0, w, h);
+
+      let peakG = 0;
+      const end = Math.min(currentIdx, samples.length - 1);
+      const env = new Float32Array(SECTORS);
+      for (let i = 0; i <= end; i++) {
+        const s = samples[i];
+        if (s.totalG > peakG) peakG = s.totalG;
+        if (s.totalG >= 0.03) {
+          let deg = Math.atan2(s.gFront, s.gLat) * 180 / Math.PI;
+          if (deg < 0) deg += 360;
+          const bin = Math.floor(deg / (360 / SECTORS)) % SECTORS;
+          if (s.totalG > env[bin]) env[bin] = s.totalG;
+        }
+      }
+      const maxG = peakG <= 0.9 ? 1.0 : peakG <= 1.35 ? 1.5 : peakG <= 1.85 ? 2.0 : 2.5;
+
+      // Subtle concentric rings (0.25, 0.5, 0.75, 1.0 of scale)
+      gCtx.lineWidth = 1;
+      for (let k = 1; k <= 4; k++) {
+        const rk = (r * k) / 4;
+        gCtx.strokeStyle = k === 4 ? "#4b5563" : "#262f3d";
+        gCtx.beginPath();
+        gCtx.arc(cx, cy, rk, 0, Math.PI * 2);
+        gCtx.stroke();
+
+        gCtx.fillStyle = "#6b7280";
+        gCtx.font = "11px sans-serif";
+        gCtx.fillText(`${((maxG * k) / 4).toFixed(2)}`, cx + rk - 22, cy - 5);
+      }
+
+      // Crosshairs
+      gCtx.strokeStyle = "#2b3545";
+      gCtx.beginPath();
+      gCtx.moveTo(cx - r, cy); gCtx.lineTo(cx + r, cy);
+      gCtx.moveTo(cx, cy - r); gCtx.lineTo(cx, cy + r);
+      gCtx.stroke();
+
+      // Axis labels
+      gCtx.fillStyle = "#8b95a5";
+      gCtx.font = "600 11px sans-serif";
+      gCtx.textAlign = "center";
+      gCtx.fillText(t.accel, cx, cy - r - 10);
+      gCtx.fillText(t.brake, cx, cy + r + 18);
+      gCtx.textAlign = "left";
+      gCtx.fillText(t.lat + "+", cx + r + 6, cy + 4);
+      gCtx.textAlign = "right";
+      gCtx.fillText(t.lat + "-", cx - r - 6, cy + 4);
+      gCtx.textAlign = "left";
+
+      // Polar Max G Envelope (OUTLINE)
+      if (showOutline && samples.length) {
+        gCtx.beginPath();
+        for (let b = 0; b < SECTORS; b++) {
+          const norm = Math.min(0.98, env[b] / maxG);
+          const ang = (b + 0.5) * (2 * Math.PI / SECTORS);
+          const px = cx + Math.cos(ang) * norm * r;
+          const py = cy - Math.sin(ang) * norm * r;
+          if (b === 0) gCtx.moveTo(px, py);
+          else gCtx.lineTo(px, py);
+        }
+        gCtx.closePath();
+        gCtx.fillStyle = "rgba(250, 204, 21, 0.14)";
+        gCtx.fill();
+        gCtx.lineWidth = 2.5;
+        gCtx.strokeStyle = "#facc15";
+        gCtx.stroke();
+      }
+
+      // Continuous G-Force Trail
+      if (showTrail && samples.length && end > 0) {
+        const start = Math.max(0, end - 35);
+        gCtx.beginPath();
+        for (let i = start; i <= end; i++) {
+          const s = samples[i];
+          const nx = s.gLat / maxG, ny = -s.gFront / maxG;
+          const m = Math.hypot(nx, ny);
+          const sc = m > 0.96 ? 0.96 / m : 1;
+          const px = cx + nx * sc * r;
+          const py = cy + ny * sc * r;
+          if (i === start) gCtx.moveTo(px, py);
+          else gCtx.lineTo(px, py);
+        }
+        gCtx.lineWidth = 2.2;
+        gCtx.strokeStyle = "#ef4444";
+        gCtx.stroke();
+      }
+
+      // Live point dot
+      if (samples[end]) {
+        const s = samples[end];
+        const nx = s.gLat / maxG, ny = -s.gFront / maxG;
+        const m = Math.hypot(nx, ny);
+        const sc = m > 0.96 ? 0.96 / m : 1;
+        const bx = cx + nx * sc * r;
+        const by = cy + ny * sc * r;
+
+        gCtx.beginPath();
+        gCtx.arc(bx, by, 7, 0, Math.PI * 2);
+        gCtx.fillStyle = "#ef4444";
+        gCtx.fill();
+        gCtx.lineWidth = 2;
+        gCtx.strokeStyle = "#ffffff";
+        gCtx.stroke();
+
+        // Live numeric badge
+        gCtx.fillStyle = "#e5e7eb";
+        gCtx.font = "600 12px sans-serif";
+        gCtx.textAlign = "center";
+        gCtx.fillText(`${s.leanDeg.toFixed(0)}°  |  ${s.gLat.toFixed(2)}G ${t.lat}  |  ${s.gFront.toFixed(2)}G ${t.frt}`, cx, h - 4);
+      }
+    }
+
+    function renderTimeline() {
+      const { w, h } = fitCanvas(tCanvas, tCtx);
+      tCtx.clearRect(0, 0, w, h);
+      if (!samples.length) return;
+
+      const pad = 28, iw = w - pad * 2, ih = h - pad;
+      const midY = pad * 0.4 + ih / 2;
+
+      // Baseline
+      tCtx.strokeStyle = "#262f3d";
+      tCtx.lineWidth = 1;
+      tCtx.beginPath();
+      tCtx.moveTo(pad, midY); tCtx.lineTo(w - pad, midY);
+      tCtx.stroke();
+
+      // Lean angle trace (blue)
+      tCtx.beginPath();
+      samples.forEach((s, i) => {
+        const x = pad + (i / (samples.length - 1)) * iw;
+        const y = midY - (s.leanDeg / 65) * (ih / 2);
+        if (i === 0) tCtx.moveTo(x, y); else tCtx.lineTo(x, y);
+      });
+      tCtx.strokeStyle = "#38bdf8";
+      tCtx.lineWidth = 2;
+      tCtx.stroke();
+
+      // Total G trace (yellow)
+      tCtx.beginPath();
+      samples.forEach((s, i) => {
+        const x = pad + (i / (samples.length - 1)) * iw;
+        const y = (pad * 0.4 + ih) - Math.min(1, s.totalG / 2.0) * ih;
+        if (i === 0) tCtx.moveTo(x, y); else tCtx.lineTo(x, y);
+      });
+      tCtx.strokeStyle = "#facc15";
+      tCtx.lineWidth = 1.6;
+      tCtx.stroke();
+
+      // Playhead
+      const px = pad + (currentIdx / Math.max(1, samples.length - 1)) * iw;
+      tCtx.strokeStyle = "#ef4444";
+      tCtx.lineWidth = 1.5;
+      tCtx.beginPath();
+      tCtx.moveTo(px, 6); tCtx.lineTo(px, h - 10);
+      tCtx.stroke();
+    }
+
+    function stopPlay() {
+      playing = false;
+      clearInterval(playTimer);
+      document.getElementById("playBtn").textContent = I18N[lang].play;
+    }
+
+    document.getElementById("langBtn").onclick = () => { lang = lang === "it" ? "en" : "it"; applyLang(); };
+    document.getElementById("outlineBtn").onclick = (e) => { showOutline = !showOutline; e.target.classList.toggle("active", showOutline); render(); };
+    document.getElementById("trailBtn").onclick = (e) => { showTrail = !showTrail; e.target.classList.toggle("active", showTrail); render(); };
+    document.getElementById("demoBtn").onclick = () => { stopPlay(); loadDataset(generateDemoPoints()); };
+    document.getElementById("scrubber").oninput = (e) => { currentIdx = parseInt(e.target.value, 10); render(); };
+    document.getElementById("playBtn").onclick = () => {
+      if (!samples.length) return;
+      if (playing) { stopPlay(); return; }
+      if (currentIdx >= samples.length - 1) currentIdx = 0;
+      playing = true;
+      document.getElementById("playBtn").textContent = I18N[lang].pause;
+      playTimer = setInterval(() => {
+        if (currentIdx >= samples.length - 1) { stopPlay(); return; }
+        currentIdx++;
+        document.getElementById("scrubber").value = currentIdx;
+        render();
+      }, 100);
+    };
+    document.getElementById("fileInput").onchange = async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      const text = await f.text();
+      const pts = parseGPX(text);
+      if (pts.length > 2) { stopPlay(); loadDataset(pts); }
+    };
+    window.addEventListener("resize", render);
+
+    // Load demo run immediately on open
+    loadDataset(generateDemoPoints());
+    applyLang();
+  </script>
+</body>
+</html>

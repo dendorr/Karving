@@ -19,6 +19,10 @@ A motorsport-inspired **Complex Data Field** in Monkey C that runs alongside the
 - Garmin Instinct 3 AMOLED (`instinct3amoled45mm`, `instinct3amoled50mm`)
 - Minimum Connect IQ API level: `5.0.0`
 
+## HD Mobile G-Meter Viewer
+
+Open [`viewer/index.html`](viewer/index.html) on your phone or desktop browser (no installation needed) to inspect a high-resolution polar G-envelope (`OUTLINE`), live G-force trail (`TRAIL`), timeline chart, and KPI summary from any `.gpx` ski run (includes a built-in demo run).
+
 ## Technical Note on Accelerometer Access
 
 Connect IQ blocks all `Toybox.Sensor` raw/polling APIs (`registerSensorDataListener`, `getInfo`, etc.) inside `datafield` apps (`Permission Required: Symbol not available to 'Data Field'`). To remain compatible with the native Ski activity, frontal G is derived from filtered GPS longitudinal acceleration (`dv/dt / g`).
