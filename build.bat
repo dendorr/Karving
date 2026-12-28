@@ -2,9 +2,9 @@
 setlocal enabledelayedexpansion
 
 REM Usage: build.bat [device_id]
-REM Default device: fenix7pro
+REM Default device: fenix7x
 set "DEVICE=%~1"
-if "%DEVICE%"=="" set "DEVICE=fenix7pro"
+if "%DEVICE%"=="" set "DEVICE=fenix7x"
 
 set "SCRIPT_DIR=%~dp0"
 set "CFG_FILE=%APPDATA%\Garmin\ConnectIQ\current-sdk.cfg"
