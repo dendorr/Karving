@@ -1,0 +1,16 @@
+<strings>
+    <string id="AppName">Ski Telemetry</string>
+    <string id="lean_label">Angolo Piega</string>
+    <string id="lean_short">PIEGA</string>
+    <string id="lean_units">°</string>
+    <string id="glat_label">G Laterale</string>
+    <string id="glat_short">LAT</string>
+    <string id="gfront_label">G Frontale</string>
+    <string id="gfront_short">FRT</string>
+    <string id="g_units">G</string>
+    <string id="turns_label">Curve Totali</string>
+    <string id="turns_short">CURVE</string>
+    <string id="turns_units">curve</string>
+    <string id="dir_left">SX</string>
+    <string id="dir_right">DX</string>
+</strings>

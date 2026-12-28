@@ -1,0 +1,38 @@
+<resources xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://developer.garmin.com/downloads/connect-iq/resources.xsd">
+    <fitContributions>
+        <fitField id="0"
+            displayInChart="true"
+            sortOrder="0"
+            precision="1"
+            chartTitle="@Strings.lean_label"
+            dataLabel="@Strings.lean_label"
+            unitLabel="@Strings.lean_units"
+            fillColor="#00AAFF" />
+
+        <fitField id="1"
+            displayInChart="true"
+            sortOrder="1"
+            precision="2"
+            chartTitle="@Strings.glat_label"
+            dataLabel="@Strings.glat_label"
+            unitLabel="@Strings.g_units"
+            fillColor="#FF5500" />
+
+        <fitField id="2"
+            displayInChart="true"
+            sortOrder="2"
+            precision="2"
+            chartTitle="@Strings.gfront_label"
+            dataLabel="@Strings.gfront_label"
+            unitLabel="@Strings.g_units"
+            fillColor="#00CC44" />
+
+        <fitField id="3"
+            displayInChart="false"
+            displayInActivitySummary="true"
+            sortOrder="3"
+            precision="0"
+            dataLabel="@Strings.turns_label"
+            unitLabel="@Strings.turns_units" />
+    </fitContributions>
+</resources>

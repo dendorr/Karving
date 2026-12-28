@@ -1,0 +1,8 @@
+# Garmin Connect IQ build outputs and developer keys
+bin/
+*.prg
+*.prg.debug.xml
+*.iq
+developer_key
+developer_key.der
+*.der

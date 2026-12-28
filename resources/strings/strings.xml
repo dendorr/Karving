@@ -1,0 +1,16 @@
+<strings>
+    <string id="AppName">Ski Telemetry</string>
+    <string id="lean_label">Lean Angle</string>
+    <string id="lean_short">LEAN</string>
+    <string id="lean_units">°</string>
+    <string id="glat_label">Lateral G</string>
+    <string id="glat_short">LAT</string>
+    <string id="gfront_label">Frontal G</string>
+    <string id="gfront_short">FRT</string>
+    <string id="g_units">G</string>
+    <string id="turns_label">Total Turns</string>
+    <string id="turns_short">TURNS</string>
+    <string id="turns_units">turns</string>
+    <string id="dir_left">L</string>
+    <string id="dir_right">R</string>
+</strings>
